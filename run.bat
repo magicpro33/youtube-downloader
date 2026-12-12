@@ -5,10 +5,18 @@ title AI Upscale YouTube Downloader
 
 set "VENV_PY=%~dp0.venv\Scripts\python.exe"
 
+if exist "%VENV_PY%" (
+  "%VENV_PY%" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"
+  if errorlevel 1 (
+    echo YouTube downloads need Python 3.11 or newer. Recreating .venv ...
+    rmdir /s /q "%~dp0.venv"
+  )
+)
+
 if not exist "%VENV_PY%" (
   call :find_python
   if not defined PY (
-    echo Python was not found. Install Python 3.11+ from python.org and try again.
+    echo Python 3.11 or newer was not found. Install it from python.org or the Microsoft Store and try again.
     echo Disable the Windows "App execution aliases" for python.exe if those are on.
     pause
     exit /b 1
@@ -37,8 +45,14 @@ if errorlevel 1 (
   exit /b 1
 )
 
-"%VENV_PY%" -c "import socket; s=socket.socket(); s.settimeout(0.4); raise SystemExit(0 if s.connect_ex(('127.0.0.1',8501))==0 else 1)" 2>nul
-if %errorlevel%==0 (
+"%VENV_PY%" -c "import downloader; raise SystemExit(downloader.app_port_status())" 2>nul
+if errorlevel 2 (
+  echo Port 8501 is already used by another program, so this downloader was not started.
+  echo Close that program, then run this again.
+  pause
+  exit /b 1
+)
+if not errorlevel 1 (
   echo App is already running. Opening http://127.0.0.1:8501
   start "" "http://127.0.0.1:8501"
   exit /b 0
@@ -59,16 +73,22 @@ for %%P in (
   "%LocalAppData%\Programs\Python\Python313\python.exe"
   "%LocalAppData%\Programs\Python\Python312\python.exe"
   "%LocalAppData%\Programs\Python\Python311\python.exe"
-  "%LocalAppData%\Programs\Python\Python310\python.exe"
   "C:\Python313\python.exe"
   "C:\Python312\python.exe"
   "C:\Python311\python.exe"
-  "C:\Python310\python.exe"
-) do if not defined PY if exist "%%~P" set "PY=%%~P"
+  "%LocalAppData%\Microsoft\WindowsApps\python3.13.exe"
+  "%LocalAppData%\Microsoft\WindowsApps\python3.12.exe"
+  "%LocalAppData%\Microsoft\WindowsApps\python3.11.exe"
+) do if not defined PY if exist "%%~P" (
+  "%%~P" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" >nul 2>&1
+  if not errorlevel 1 set "PY=%%~P"
+)
 if defined PY goto :eof
 if exist "%SystemRoot%\py.exe" (
-  "%SystemRoot%\py.exe" -3 -c "import sys; print(sys.executable)" >"%TEMP%\ydl_py.txt" 2>nul
-  if exist "%TEMP%\ydl_py.txt" set /p PY=<"%TEMP%\ydl_py.txt"
+  "%SystemRoot%\py.exe" -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" >nul 2>&1
+  if not errorlevel 1 (
+    "%SystemRoot%\py.exe" -3 -c "import sys; print(sys.executable)" >"%TEMP%\ydl_py.txt" 2>nul
+    if exist "%TEMP%\ydl_py.txt" set /p PY=<"%TEMP%\ydl_py.txt"
+  )
 )
-if defined PY echo %PY% | find /i "WindowsApps" >nul && set "PY="
 goto :eof

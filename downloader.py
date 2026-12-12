@@ -256,6 +256,50 @@ def native_pick_folder(initial: Path | None = None) -> Path | None:
     return None
 
 
+def app_port_status(port: int = 8501) -> int:
+    """0 if this app is listening, 1 if the port is free, 2 if another program has it."""
+    import socket
+
+    sock = socket.socket()
+    sock.settimeout(0.4)
+    try:
+        busy = sock.connect_ex(("127.0.0.1", port)) == 0
+    finally:
+        sock.close()
+    if not busy:
+        return 1
+    try:
+        listing = subprocess.check_output(["netstat", "-ano"], text=True, errors="replace")
+    except Exception:
+        return 2
+    pids: list[str] = []
+    token = f":{port}"
+    for line in listing.splitlines():
+        if token in line and "LISTENING" in line.upper():
+            pid = line.split()[-1]
+            if pid.isdigit():
+                pids.append(pid)
+    root = str(ROOT).lower()
+    for pid in pids:
+        try:
+            command = subprocess.check_output(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    f'(Get-CimInstance Win32_Process -Filter "ProcessId={pid}").CommandLine',
+                ],
+                text=True,
+                errors="replace",
+            )
+        except Exception:
+            continue
+        lowered = command.lower()
+        if "app.py" in lowered and root in lowered:
+            return 0
+    return 2
+
+
 def open_save_folder() -> str:
     folder = str(get_save_dir())
     Path(folder).mkdir(parents=True, exist_ok=True)
